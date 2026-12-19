@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>睡眠防衛 — 瑠美奈を起こすな</title>
+<style>
+  :root{
+    --bg:#141a33; --bg2:#1e2750; --panel:#232d5c; --ink:#eef1ff; --muted:#a9b4e6;
+    --accent:#ffd166; --pink:#ff8fab; --cyan:#7be0ff; --danger:#ff6b6b; --ok:#8dffb0;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; height:100%;}
+  body{
+    font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+    background:radial-gradient(120% 90% at 50% 0%, var(--bg2) 0%, var(--bg) 60%);
+    color:var(--ink); display:flex; flex-direction:column; align-items:center;
+    min-height:100dvh; padding:10px; user-select:none; overflow-x:hidden;
+  }
+  h1{font-size:clamp(22px,5vw,34px); margin:4px 0 2px; letter-spacing:.12em;}
+  h1 .sub{display:block; font-size:12px; color:var(--muted); letter-spacing:.3em; text-align:center; margin-top:2px;}
+  /* 上部ステータス */
+  #hud{
+    width:min(96vw,560px); display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin:10px 0 8px;
+  }
+  .stat{background:rgba(35,45,92,.75); border:1px solid rgba(169,180,230,.35); border-radius:12px; padding:6px 10px; text-align:center;}
+  .stat .label{font-size:10px; color:var(--muted); letter-spacing:.2em;}
+  .stat .value{font-size:clamp(17px,4.5vw,23px); font-weight:800; font-variant-numeric:tabular-nums;}
+  #comboValue{color:var(--accent);}
+  /* 睡眠ゲージ */
+  #gaugeWrap{width:min(96vw,560px); margin-bottom:8px;}
+  #gaugeLabel{display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:3px; letter-spacing:.15em;}
+  #gauge{height:14px; background:rgba(255,255,255,.12); border-radius:99px; overflow:hidden; border:1px solid rgba(169,180,230,.35);}
+  #gaugeFill{height:100%; width:100%; border-radius:99px; background:linear-gradient(90deg,#5b8cff,#7be0ff,#8dffb0); transition:width .25s ease;}
+  #gaugeFill.low{background:linear-gradient(90deg,#ff6b6b,#ffd166);}
+  /* ゲーム盤 */
+  #arena{
+    position:relative; width:min(96vw,560px); aspect-ratio:1/1; max-height:62dvh;
+    background:
+      radial-gradient(circle at 50% 50%, rgba(123,224,255,.10) 0 18%, transparent 19%),
+      radial-gradient(2px 2px at 12% 20%, #fff8 50%, transparent 51%),
+      radial-gradient(2px 2px at 82% 14%, #fff6 50%, transparent 51%),
+      radial-gradient(1.5px 1.5px at 68% 78%, #fff7 50%, transparent 51%),
+      radial-gradient(1.5px 1.5px at 25% 84%, #fff5 50%, transparent 51%),
+      linear-gradient(180deg,#1a2150,#121836);
+    border:1px solid rgba(169,180,230,.4); border-radius:20px; overflow:hidden;
+    touch-action:manipulation;
+  }
+  #arena.shake{animation:shake .3s ease;}
+  @keyframes shake{0%,100%{transform:translate(0,0)}25%{transform:translate(-6px,3px)}55%{transform:translate(5px,-3px)}80%{transform:translate(-3px,-2px)}}
+  /* 判定ライン（この円の上で叩くとJUSTICE CRITICAL） */
+  #judgeRing{
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    border:2px dashed rgba(255,209,102,.65); border-radius:50%; pointer-events:none;
+  }
+  #judgeRing::after{
+    content:"JUSTICE LINE"; position:absolute; left:50%; top:-9px; transform:translateX(-50%);
+    font-size:9px; letter-spacing:.25em; color:var(--accent); background:#1a2150; padding:0 6px; white-space:nowrap;
+  }
+  /* 布団の瑠美奈 */
+  #bed{
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    text-align:center; pointer-events:none; z-index:3; width:118px;
+  }
+  #bed .futon{font-size:56px; line-height:1; filter:drop-shadow(0 6px 10px rgba(0,0,0,.45)); animation:breathe 2.6s ease-in-out infinite;}
+  @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+  #bed .name{font-size:12px; color:var(--muted); letter-spacing:.3em; margin-top:2px;}
+  #zzz{position:absolute; left:58%; top:-6px; font-weight:800; color:var(--cyan); animation:zzzFloat 2.6s ease-in-out infinite; font-size:18px;}
+  @keyframes zzzFloat{0%{transform:translateY(4px); opacity:.35}50%{transform:translateY(-6px); opacity:1}100%{transform:translateY(4px); opacity:.35}}
+  /* 敵 */
+  .enemy{
+    position:absolute; z-index:4; width:64px; height:64px; margin:-32px 0 0 -32px;
+    border-radius:50%; border:2px solid rgba(255,255,255,.55);
+    background:radial-gradient(circle at 35% 30%, #ffffff33, #00000022), var(--panel);
+    color:var(--ink); cursor:pointer; padding:0; touch-action:manipulation;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0;
+    box-shadow:0 6px 14px rgba(0,0,0,.4);
+  }
+  .enemy:active{transform:scale(.92);}
+  .enemy .face{font-size:28px; line-height:1.05; pointer-events:none;}
+  .enemy .tag{font-size:9px; letter-spacing:.08em; color:var(--muted); pointer-events:none;}
+  .enemy.danger{border-color:var(--danger); box-shadow:0 0 0 3px rgba(255,107,107,.35), 0 6px 14px rgba(0,0,0,.4);}
+  .enemy.onLine{border-color:var(--accent); box-shadow:0 0 0 4px rgba(255,209,102,.45), 0 6px 14px rgba(0,0,0,.4);}
+  /* 判定・得点の浮き文字 */
+  .pop{
+    position:absolute; z-index:6; transform:translate(-50%,-50%); pointer-events:none;
+    font-weight:900; text-align:center; white-space:nowrap; animation:popUp .85s ease-out forwards;
+    text-shadow:0 2px 8px rgba(0,0,0,.6);
+  }
+  .pop .judge{display:block; font-size:15px; letter-spacing:.06em;}
+  .pop .pts{display:block; font-size:13px; color:var(--ink);}
+  .pop.jc{color:var(--accent); font-size:19px;}
+  .pop.justice{color:var(--cyan);}
+  .pop.attack{color:#cfd7ff;}
+  .pop.hurt{color:var(--danger);}
+  @keyframes popUp{0%{opacity:0; transform:translate(-50%,-30%) scale(.7)}18%{opacity:1; transform:translate(-50%,-55%) scale(1.12)}100%{opacity:0; transform:translate(-50%,-130%) scale(1)}}
+  /* オーバーレイ（開始・終了） */
+  #overlay{
+    position:absolute; inset:0; z-index:10; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:12px; text-align:center; padding:20px;
+    background:rgba(10,13,34,.78); backdrop-filter:blur(3px);
+  }
+  #overlay.hidden{display:none;}
+  #overlayTitle{font-size:clamp(24px,6vw,36px); font-weight:900; letter-spacing:.08em; margin:0;}
+  #overlayText{color:var(--muted); font-size:14px; line-height:1.8; margin:0; max-width:420px;}
+  #overlayText b{color:var(--accent);}
+  #startBtn{
+    font:inherit; font-size:18px; font-weight:800; letter-spacing:.15em; cursor:pointer;
+    color:#231a00; background:linear-gradient(180deg,#ffe29a,var(--accent));
+    border:none; border-radius:99px; padding:13px 42px; box-shadow:0 8px 20px rgba(255,209,102,.35);
+  }
+  #startBtn:active{transform:scale(.96);}
+  #finalScore{font-size:20px; font-weight:800; color:var(--accent); min-height:1.2em;}
+  footer{color:var(--muted); font-size:11px; margin-top:10px; text-align:center; line-height:1.7; letter-spacing:.05em;}
+</style>
+</head>
+<body>
+  <h1>睡眠防衛<span class="sub">— 瑠美奈を起こすな —</span></h1>
+
+  <div id="hud">
+    <div class="stat"><div class="label">SCORE</div><div class="value" id="scoreValue">0</div></div>
+    <div class="stat"><div class="label">COMBO</div><div class="value" id="comboValue">0</div></div>
+    <div class="stat"><div class="label">朝まで</div><div class="value" id="timeValue">45.0</div></div>
+  </div>
+
+  <div id="gaugeWrap">
+    <div id="gaugeLabel"><span>睡眠ゲージ</span><span id="gaugeNum">100%</span></div>
+    <div id="gauge"><div id="gaugeFill"></div></div>
+  </div>
+
+  <div id="arena">
+    <div id="judgeRing"></div>
+    <div id="bed">
+      <div id="zzz">Z z z</div>
+      <div class="futon">🛏️</div>
+      <div class="name">瑠美奈</div>
+    </div>
+    <div id="overlay">
+      <p id="overlayTitle">睡眠防衛</p>
+      <p id="overlayText">
+        寝ている瑠美奈に、アラームや通知やチーズが迫ってくる。<br>
+        クリック／タップで撃退して、<b>45秒</b>守りきれ。<br>
+        黄色い<b>JUSTICE LINE</b>の上で叩くと<br><b>JUSTICE CRITICAL</b>でボーナス！
+      </p>
+      <div id="finalScore"></div>
+      <button id="startBtn" type="button">寝かせる</button>
+    </div>
+  </div>
+
+  <footer>布団に触れられると睡眠ゲージが減る。0になったら起床。<br>福原瑠美奈の最初のゲーム</footer>
+
+<script>
+"use strict";
+/* ===== 睡眠防衛 =====
+   迫ってくる敵をタップで撃退するだけの、シンプルな防衛ゲーム。
+   判定ライン上で叩くと音ゲー風に JUSTICE CRITICAL が出る。 */
+
+const arena   = document.getElementById("arena");
+const ring    = document.getElementById("judgeRing");
+const overlay = document.getElementById("overlay");
+const overlayTitle = document.getElementById("overlayTitle");
+const overlayText  = document.getElementById("overlayText");
+const finalScore   = document.getElementById("finalScore");
+const startBtn     = document.getElementById("startBtn");
+const scoreEl = document.getElementById("scoreValue");
+const comboEl = document.getElementById("comboValue");
+const timeEl  = document.getElementById("timeValue");
+const gaugeFill = document.getElementById("gaugeFill");
+const gaugeNum  = document.getElementById("gaugeNum");
+
+const GAME_SECONDS = 45;      // 1プレイの長さ
+const BED_RADIUS   = 52;      // ここまで近づかれたら被弾
+const JC_WINDOW    = 20;      // 判定ラインからの許容誤差(px)＝JUSTICE CRITICAL
+const JUSTICE_WINDOW = 52;    // こちらは JUSTICE
+
+// 敵の種類（顔文字ではなく絵文字キャラ＋名前）
+const ENEMY_TYPES = [
+  { face:"⏰", tag:"アラーム",   speed:1.00, damage:12 },
+  { face:"📱", tag:"通知",       speed:1.15, damage:10 },
+  { face:"🌅", tag:"朝日",       speed:0.85, damage:14 },
+  { face:"🧀", tag:"チーズ",     speed:1.05, damage:12 },
+  { face:"🔔", tag:"チャイム",   speed:1.25, damage:10 },
+  { face:"☀️", tag:"日差し",     speed:0.95, damage:12 },
+  { face:"📞", tag:"着信",       speed:1.35, damage:10 },
+  { face:"🐦", tag:"鳥の声",     speed:1.10, damage:8  },
+];
+
+let playing = false;
+let score = 0, combo = 0, maxCombo = 0, sleep = 100, timeLeft = GAME_SECONDS;
+let enemies = [];        // {el, x, y, vx, vy, type}
+let spawnTimer = 0;
+let lastTime = 0;
+let rafId = null;
+
+// 盤面の中心と判定ライン半径（リサイズに追従）
+function geometry(){
+  const w = arena.clientWidth, h = arena.clientHeight;
+  const judgeR = Math.min(w, h) * 0.34;
+  ring.style.width = ring.style.height = (judgeR * 2) + "px";
+  return { cx: w / 2, cy: h / 2, judgeR, w, h };
+}
+window.addEventListener("resize", geometry);
+geometry();
+
+function updateHud(){
+  scoreEl.textContent = score.toLocaleString("ja-JP");
+  comboEl.textContent = combo;
+  timeEl.textContent  = Math.max(0, timeLeft).toFixed(1);
+  gaugeFill.style.width = Math.max(0, sleep) + "%";
+  gaugeFill.classList.toggle("low", sleep <= 30);
+  gaugeNum.textContent = Math.max(0, Math.round(sleep)) + "%";
+}
+
+// 浮き文字（判定・得点）を出す
+function pop(x, y, judge, pts, cls){
+  const el = document.createElement("div");
+  el.className = "pop " + cls;
+  el.style.left = x + "px"; el.style.top = y + "px";
+  el.innerHTML = '<span class="judge"></span><span class="pts"></span>';
+  el.querySelector(".judge").textContent = judge;
+  el.querySelector(".pts").textContent = pts;
+  arena.appendChild(el);
+  setTimeout(() => el.remove(), 900);
+}
+
+// 敵を1体、盤面の外周から中心へ向けて出す
+function spawnEnemy(){
+  const { cx, cy, w, h } = geometry();
+  const type = ENEMY_TYPES[Math.floor(Math.random() * ENEMY_TYPES.length)];
+  const angle = Math.random() * Math.PI * 2;
+  const dist = Math.hypot(w, h) / 2 + 40;
+  const x = cx + Math.cos(angle) * dist;
+  const y = cy + Math.sin(angle) * dist;
+  // 経過時間で少しずつ速くなる
+  const elapsed = GAME_SECONDS - timeLeft;
+  const speed = (46 + elapsed * 1.5) * type.speed; // px/秒
+  const dx = cx - x, dy = cy - y, len = Math.hypot(dx, dy);
+
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "enemy";
+  el.setAttribute("aria-label", type.tag + "を撃退");
+  el.innerHTML = '<span class="face"></span><span class="tag"></span>';
+  el.querySelector(".face").textContent = type.face;
+  el.querySelector(".tag").textContent = type.tag;
+  el.style.left = x + "px"; el.style.top = y + "px";
+
+  const enemy = { el, x, y, vx: dx / len * speed, vy: dy / len * speed, type };
+  el.addEventListener("pointerdown", (ev) => { ev.preventDefault(); hitEnemy(enemy); });
+  arena.appendChild(el);
+  enemies.push(enemy);
+}
+
+function removeEnemy(enemy){
+  enemy.el.remove();
+  enemies = enemies.filter(e => e !== enemy);
+}
+
+// 敵を叩いたときの判定（判定ラインとの距離で決まる）
+function hitEnemy(enemy){
+  if (!playing) return;
+  const { cx, cy, judgeR } = geometry();
+  const dist = Math.hypot(enemy.x - cx, enemy.y - cy);
+  const err = Math.abs(dist - judgeR);
+
+  combo++; maxCombo = Math.max(maxCombo, combo);
+  const comboBonus = Math.min(combo, 30) * 5;
+  let judge, pts, cls;
+  if (err <= JC_WINDOW){ judge = "JUSTICE CRITICAL"; pts = 300 + comboBonus; cls = "jc"; }
+  else if (err <= JUSTICE_WINDOW){ judge = "JUSTICE"; pts = 150 + comboBonus; cls = "justice"; }
+  else { judge = "ATTACK"; pts = 100 + comboBonus; cls = "attack"; }
+
+  score += pts;
+  pop(enemy.x, enemy.y, judge, "+" + pts, cls);
+  removeEnemy(enemy);
+  updateHud();
+}
+
+// 敵が布団に到達したとき
+function hurt(enemy){
+  sleep -= enemy.type.damage;
+  combo = 0;
+  pop(enemy.x, enemy.y, enemy.type.tag + "！", "睡眠 -" + enemy.type.damage, "hurt");
+  arena.classList.remove("shake");
+  void arena.offsetWidth; // アニメーション再始動のため
+  arena.classList.add("shake");
+  removeEnemy(enemy);
+  updateHud();
+  if (sleep <= 0) endGame(false);
+}
+
+function tick(now){
+  if (!playing) return;
+  const dt = Math.min(0.05, (now - lastTime) / 1000 || 0);
+  lastTime = now;
+
+  timeLeft -= dt;
+  if (timeLeft <= 0){ timeLeft = 0; updateHud(); endGame(true); return; }
+
+  // スポーン間隔は時間とともに短くなる
+  spawnTimer -= dt;
+  if (spawnTimer <= 0){
+    spawnEnemy();
+    const elapsed = GAME_SECONDS - timeLeft;
+    spawnTimer = Math.max(0.42, 0.95 - elapsed * 0.012);
+  }
+
+  const { cx, cy, judgeR } = geometry();
+  for (const enemy of [...enemies]){
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+    enemy.el.style.left = enemy.x + "px";
+    enemy.el.style.top  = enemy.y + "px";
+    const dist = Math.hypot(enemy.x - cx, enemy.y - cy);
+    enemy.el.classList.toggle("onLine", Math.abs(dist - judgeR) <= JC_WINDOW);
+    enemy.el.classList.toggle("danger", dist < judgeR - JUSTICE_WINDOW);
+    if (dist <= BED_RADIUS) hurt(enemy);
+    if (!playing) return; // 被弾で終了した場合
+  }
+
+  updateHud();
+  rafId = requestAnimationFrame(tick);
+}
+
+function startGame(){
+  // 前回の敵を片付けて初期化
+  for (const enemy of [...enemies]) removeEnemy(enemy);
+  score = 0; combo = 0; maxCombo = 0; sleep = 100; timeLeft = GAME_SECONDS;
+  spawnTimer = 0.3;
+  overlay.classList.add("hidden");
+  playing = true;
+  updateHud();
+  lastTime = performance.now();
+  cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(tick);
+}
+
+function endGame(cleared){
+  playing = false;
+  cancelAnimationFrame(rafId);
+  for (const enemy of [...enemies]) removeEnemy(enemy);
+  if (cleared){
+    score += Math.round(sleep) * 20; // 残り睡眠ボーナス
+    overlayTitle.textContent = "朝まで寝た。";
+    overlayText.innerHTML = "45秒、防衛成功。瑠美奈はまだ寝ている。<br>残り睡眠ボーナス込みのスコアはこちら。";
+  } else {
+    overlayTitle.textContent = "起こされた…";
+    overlayText.innerHTML = "睡眠ゲージが尽きた。瑠美奈、起床。<br>もう一度寝かせてあげよう。";
+  }
+  finalScore.textContent = "SCORE " + score.toLocaleString("ja-JP") + " ／ MAX COMBO " + maxCombo;
+  startBtn.textContent = "もう一度寝かせる";
+  overlay.classList.remove("hidden");
+  updateHud();
+}
+
+startBtn.addEventListener("click", startGame);
+updateHud();
+</script>
+</body>
+</html>
